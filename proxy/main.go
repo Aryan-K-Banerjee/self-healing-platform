@@ -3,27 +3,36 @@ package main
 import (
 	"log"
 	"net/http"
-	"net/http/httputil"
-	"net/url"
 )
 
+func main() {
+	lb := &LoadBalancer{}
 
-
-func main(){
-	target, err := url.Parse("http://127.0.0.1:8001")
-	
-	if err != nil {
-		log.Fatal(err)
+	addresses := []string{
+		"http://127.0.0.1:8001",
+		"http://127.0.0.1:8002",
+		"http://127.0.0.1:8003",
 	}
 
-	proxy := httputil.NewSingleHostReverseProxy(target)
-	http.Handle("/", proxy)
+	//turning the addresses into backends and adding to the load balancer
+	for _, address := range addresses {
+		backend, err := NewBackend(address)
+
+		if err != nil {
+			log.Fatal(err)
+		}
+
+		lb.AddBackend(backend)
+		log.Println("Registered Backend", address)
+	}
+
+	http.Handle("/", lb)
+
 	log.Println("Proxy listening on port 8080")
 
-	err = http.ListenAndServe(":8080", nil)
+	err := http.ListenAndServe(":8080", nil)
 
 	if err != nil {
 		log.Fatal(err)
 	}
-
 }
