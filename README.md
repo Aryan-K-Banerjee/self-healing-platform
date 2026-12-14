@@ -32,4 +32,10 @@ I wrote 13 automated tests using pytest and FastAPI's TestClient to verify the e
 
 For startup failures and invalid configurations, I used separate Python processes since the configuration is loaded when the modules are first imported. All 13 tests passed in 0.45 seconds. These tests will eventually be integrated into the CI/CD pipeline.
 
-The next step is to containerize the application using Docker so that I can run and manage multiple instances independently.
+### Docker Containerization
+
+I containerized the application using Docker with a Python 3.13 slim base image and uv for dependency management. I separated dependency installation from copying the application code to take advantage of Docker's layer caching.
+
+I then created three containers from the same image, each with different environment variables to simulate a stable, faulty and slow application. All three containers listen on port 8000 internally but are mapped to different ports on the host machine. I verified that the containers have independent instance IDs, configurations and behaviors while all reporting themselves as healthy.
+
+These containers will serve as the backend instances for the reverse proxy in the next phase.
