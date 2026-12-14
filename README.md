@@ -26,4 +26,10 @@ I implemented four configurable failure scenarios:
 
 The health endpoint remains unaffected by request failures and latency. This is on purpose since an application being alive does not necessarily mean it is functioning correctly. Later on, the monitoring and self-healing system will need to detect these issues using actual request metrics rather than relying solely on health checks.
 
-The next step is to write automated tests for the application and containerize it using Docker so that I can run and manage multiple instances independently.
+Automated Testing
+
+I wrote 13 automated tests using pytest and FastAPI's TestClient to verify the endpoints, failure simulation and configuration validation. I used monkeypatching to temporarily modify configuration variables and mock functions like random.random() and time.sleep(). This allows me to test failures and latency without relying on randomness or introducing actual delays during testing.
+
+For startup failures and invalid configurations, I used separate Python processes since the configuration is loaded when the modules are first imported. All 13 tests passed in 0.45 seconds. These tests will eventually be integrated into the CI/CD pipeline.
+
+The next step is to containerize the application using Docker so that I can run and manage multiple instances independently.
