@@ -8,22 +8,26 @@ import (
 func main() {
 	lb := &LoadBalancer{}
 
-	addresses := []string{
-		"http://127.0.0.1:8001",
-		"http://127.0.0.1:8002",
-		"http://127.0.0.1:8003",
+	configs := []struct {
+		Address string
+		Weight  int
+	}{
+
+		{"http://127.0.0.1:8001", 70},
+		{"http://127.0.0.1:8002", 20},
+		{"http://127.0.0.1:8003", 10},
 	}
 
 	//turning the addresses into backends and adding to the load balancer
-	for _, address := range addresses {
-		backend, err := NewBackend(address)
+	for _, config := range configs {
+		backend, err := NewBackend(config.Address, config.Weight)
 
 		if err != nil {
 			log.Fatal(err)
 		}
 
 		lb.AddBackend(backend)
-		log.Println("Registered Backend", address)
+		log.Println("Registered Backend:", config.Address, "Weight:", config.Weight)
 	}
 
 	http.Handle("/", lb)

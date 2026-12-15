@@ -2,26 +2,44 @@ package main
 
 import (
 	"net/http"
-	"sync/atomic"
+	"sync"
 )
 
 type LoadBalancer struct {
 	Backends []*Backend
-	current  atomic.Uint64
+	mu       sync.Mutex
 }
 
 func (lb *LoadBalancer) AddBackend(backend *Backend) {
 	lb.Backends = append(lb.Backends, backend)
 }
 
-// round robin load balancing
+// weighted Round Robin
 func (lb *LoadBalancer) NextBackend() *Backend {
-	if len(lb.Backends) == 0 {
-		return nil
-	}
-	index := (lb.current.Add(1) - 1) % uint64(len(lb.Backends))
+	lb.mu.Lock()
+	defer lb.mu.Unlock() //ensure the mutex ends when this function ends
 
-	return lb.Backends[index]
+	var selected *Backend
+	totalWeight := 0
+
+	for _, backend := range lb.Backends {
+		if backend.Weight == 0 {
+			continue
+		}
+
+		backend.CurrentWeight += backend.Weight
+		totalWeight += backend.Weight
+
+		if selected == nil || backend.CurrentWeight > selected.CurrentWeight {
+			selected = backend
+		}
+	}
+
+	if selected != nil {
+		selected.CurrentWeight -= totalWeight
+	}
+
+	return selected
 }
 
 func (lb *LoadBalancer) ServeHTTP(w http.ResponseWriter, r *http.Request) {
