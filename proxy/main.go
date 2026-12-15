@@ -3,6 +3,7 @@ package main
 import (
 	"log"
 	"net/http"
+	"time"
 )
 
 func main() {
@@ -29,6 +30,8 @@ func main() {
 		lb.AddBackend(backend)
 		log.Println("Registered Backend:", config.Address, "Weight:", config.Weight)
 	}
+
+	lb.StartHealthChecks(5 * time.Second)
 
 	http.Handle("/", lb)
 

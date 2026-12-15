@@ -4,6 +4,7 @@ import (
 	"errors"
 	"net/http/httputil"
 	"net/url"
+	"sync/atomic"
 )
 
 type Backend struct {
@@ -11,6 +12,7 @@ type Backend struct {
 	Proxy         *httputil.ReverseProxy
 	Weight        int
 	CurrentWeight int
+	Health        atomic.Bool
 }
 
 func NewBackend(address string, weight int) (*Backend, error) {
@@ -31,5 +33,15 @@ func NewBackend(address string, weight int) (*Backend, error) {
 		CurrentWeight: 0,
 	}
 
+	backend.Health.Store(false)
+
 	return backend, nil
+}
+
+func (b *Backend) IsHealthy() bool {
+	return b.Health.Load()
+}
+
+func (b *Backend) SetHealthy(status bool) {
+	b.Health.Store(status)
 }

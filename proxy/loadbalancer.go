@@ -23,7 +23,8 @@ func (lb *LoadBalancer) NextBackend() *Backend {
 	totalWeight := 0
 
 	for _, backend := range lb.Backends {
-		if backend.Weight == 0 {
+		if backend.Weight == 0 || !backend.IsHealthy() {
+			backend.CurrentWeight = 0
 			continue
 		}
 
