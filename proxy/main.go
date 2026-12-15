@@ -33,6 +33,7 @@ func main() {
 
 	lb.StartHealthChecks(5 * time.Second)
 
+	http.HandleFunc("/metrics", lb.MetricsHandler)
 	http.Handle("/", lb)
 
 	log.Println("Proxy listening on port 8080")

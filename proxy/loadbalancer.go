@@ -3,6 +3,7 @@ package main
 import (
 	"net/http"
 	"sync"
+	"time"
 )
 
 type LoadBalancer struct {
@@ -51,5 +52,28 @@ func (lb *LoadBalancer) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	backend.Proxy.ServeHTTP(w, r)
+	start := time.Now()
+
+	backend.Metrics.ActiveRequests.Add(1)
+	defer backend.Metrics.ActiveRequests.Add(-1)
+
+	recorder := &ResponseRecorder{
+		ResponseWriter: w,
+		StatusCode:     http.StatusOK,
+	}
+
+	backend.Proxy.ServeHTTP(recorder, r)
+
+	duration := time.Since(start)
+
+	backend.Metrics.TotalRequests.Add(1)
+	backend.Metrics.TotalDuration.Add(uint64(duration.Nanoseconds()))
+
+	if recorder.StatusCode >= 200 && recorder.StatusCode < 300 {
+		backend.Metrics.SuccessRequests.Add(1)
+	}
+
+	if recorder.StatusCode >= 500 {
+		backend.Metrics.FailedRequests.Add(1)
+	}
 }

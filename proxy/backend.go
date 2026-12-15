@@ -13,6 +13,7 @@ type Backend struct {
 	Weight        int
 	CurrentWeight int
 	Health        atomic.Bool
+	Metrics       Metrics
 }
 
 func NewBackend(address string, weight int) (*Backend, error) {
