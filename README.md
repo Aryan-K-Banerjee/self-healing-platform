@@ -39,3 +39,29 @@ I containerized the application using Docker with a Python 3.13 slim base image 
 I then created three containers from the same image, each with different environment variables to simulate a stable, faulty and slow application. All three containers listen on port 8000 internally but are mapped to different ports on the host machine. I verified that the containers have independent instance IDs, configurations and behaviors while all reporting themselves as healthy.
 
 These containers will serve as the backend instances for the reverse proxy in the next phase.
+
+## Phase 2: Reverse Proxy and Load Balancing
+
+I implemented a reverse proxy in Go using the standard library's HTTP forwarding functionality. I created a backend pool where each backend stores its address, forwarding mechanism, health status, traffic weight and request metrics.
+
+### Load Balancing
+
+I initially implemented a basic round-robin algorithm using an atomic counter to handle concurrent requests. I then moved to smooth weighted round-robin to allow different backends to receive different proportions of traffic. Since this algorithm modifies multiple shared variables, I replaced the atomic counter with a mutex to ensure thread safety during backend selection.
+
+### Health Checks
+
+I implemented active health checks using a separate goroutine for each backend. Each goroutine checks the backend's readiness endpoint every five seconds and updates its health status using an atomic boolean. Unhealthy backends are excluded from routing and their traffic is redistributed among the remaining backends. Once a backend recovers, it automatically rejoins the rotation.
+
+### Request Metrics
+
+Since readiness checks alone cannot detect application errors or high latency, I implemented per-backend request metrics. I created a wrapper around Go's ResponseWriter to capture HTTP status codes while preserving the original response functionality. The proxy tracks request counts, successful and failed requests, active requests, error rates and average latency through a JSON `/metrics` endpoint.
+
+### Testing
+
+I wrote nine automated tests covering weighted distribution, concurrent backend selection, unhealthy backend exclusion, recovery, HTTP forwarding and metric collection. All nine tests passed with Go's race detector enabled. I also manually tested backend failures, recovery and traffic redistribution.
+
+### Docker Containerization
+
+I containerized the Go application using a multi-stage Docker build, resulting in an image with a content size of approximately 10 MB. I moved backend configuration to environment variables and used Docker Compose to run the proxy and three backend instances on a shared network. The backend instances communicate with the proxy through Docker's internal DNS, with only the proxy's port published to the host.
+
+The next phase will focus on implementing a distributed task queue that can manage background jobs, retries and failure recovery.
