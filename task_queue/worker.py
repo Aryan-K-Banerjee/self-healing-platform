@@ -6,10 +6,13 @@ from task_queue.config import (
     REDIS_URL,
     TASK_STREAM,
     CONSUMER_GROUP,
-    CLAIM_IDLE_MS
+    CLAIM_IDLE_MS,
+    MAX_RETRIES,
+    DEAD_LETTER_STREAM,
 )
 from task_queue.models import Task
 from task_queue.handlers import execute_task
+from task_queue.tracker import TaskTracker
 
 
 class TaskWorker:
@@ -20,6 +23,7 @@ class TaskWorker:
             socket_timeout=10,
             socket_connect_timeout=5,
         )
+        self.tracker = TaskTracker(self.client)
 
         self.consumer_name = f"{socket.gethostname()}-{os.getpid()}"
 
@@ -41,18 +45,56 @@ class TaskWorker:
         try:
             task = Task.from_dict(data)
 
-            print(f"Processing {task.task_type}: {task.task_id}")
+        except (KeyError, ValueError, TypeError) as error:
+            with self.client.pipeline(transaction=True) as pipe:
+                pipe.xadd(
+                    DEAD_LETTER_STREAM,
+                    {**data, "error": str(error)},
+                )
+                pipe.xack(TASK_STREAM, CONSUMER_GROUP, entry_id)
+                pipe.execute()
 
-            execute_task(task.task_type, task.payload)
+            print(f"Invalid task {entry_id} moved to dead-letter queue")
+            return
 
+        if self.tracker.is_finished(task.task_id):
             self.client.xack(
                 TASK_STREAM, CONSUMER_GROUP, entry_id
             )
 
-            print(f"Completed {task.task_id}")
+            print(f"Skipping finished task: {task.task_id}")
+            return
+
+        self.tracker.set_status(
+            task,
+            "running",
+            worker=self.consumer_name,
+        )
+
+        print(f"Processing {task.task_type}: {task.task_id}")
+
+        try:
+            execute_task(task.task_type, task.payload)
 
         except Exception as error:
-            print(f"Task {entry_id} failed: {error}")
+            print(f"Task {task.task_id} failed: {error}")
+            self.handle_failure(entry_id, task, error)
+            return
+
+        with self.client.pipeline(transaction=True) as pipe:
+
+            self.tracker.set_status(
+                task,
+                "completed",
+                worker=self.consumer_name,
+                pipe=pipe,
+            )
+
+            pipe.xack(TASK_STREAM, CONSUMER_GROUP, entry_id)
+
+            pipe.execute()
+
+        print(f"Completed {task.task_id}")
 
     def run(self):
         print(f"Worker started: {self.consumer_name}")
@@ -91,6 +133,46 @@ class TaskWorker:
 
             if cursor == "0-0":
                 break
+    def handle_failure(self, entry_id: str, task: Task, error: Exception):
+        with self.client.pipeline(transaction=True) as pipe:
+
+            if task.attempts < MAX_RETRIES:
+                task.attempts += 1
+
+                pipe.xadd(TASK_STREAM, task.to_dict())
+
+                self.tracker.set_status(
+                    task,
+                    "retrying",
+                    worker=self.consumer_name,
+                    error=str(error),
+                    pipe=pipe,
+                )
+
+                print(
+                    f"Retrying {task.task_id}: "
+                    f"{task.attempts}/{MAX_RETRIES}"
+                )
+
+            else:
+                data = task.to_dict()
+                data["error"] = str(error)
+
+                pipe.xadd(DEAD_LETTER_STREAM, data)
+
+                self.tracker.set_status(
+                    task,
+                    "failed",
+                    worker=self.consumer_name,
+                    error=str(error),
+                    pipe=pipe,
+                )
+
+                print(f"Task {task.task_id} moved to dead-letter queue")
+
+            pipe.xack(TASK_STREAM, CONSUMER_GROUP, entry_id)
+
+            pipe.execute()
 
 
 if __name__ == "__main__":
