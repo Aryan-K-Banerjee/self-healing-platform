@@ -65,3 +65,25 @@ I wrote nine automated tests covering weighted distribution, concurrent backend 
 I containerized the Go application using a multi-stage Docker build, resulting in an image with a content size of approximately 10 MB. I moved backend configuration to environment variables and used Docker Compose to run the proxy and three backend instances on a shared network. The backend instances communicate with the proxy through Docker's internal DNS, with only the proxy's port published to the host.
 
 The next phase will focus on implementing a distributed task queue that can manage background jobs, retries and failure recovery.
+
+## Phase 3: Distributed Task Queue
+
+I implemented a distributed task queue in Python using Redis Streams. The purpose of this system is to allow multiple independent workers to execute background tasks reliably without needing to directly communicate with each other.
+
+### Task Production and Execution
+
+I created a Task dataclass to represent tasks with unique IDs, payloads, timestamps and retry counts. The producer serializes these tasks and submits them to a Redis Stream. Workers use Redis consumer groups to retrieve tasks, execute the corresponding handlers and acknowledge successful completion.
+
+### Failure Recovery and Retries
+
+I implemented automatic recovery using XAUTOCLAIM, which allows workers to recover unfinished tasks from other workers after a specified idle period. Tasks that fail during execution are retried up to three times before being moved to a dead-letter queue along with their failure information. I used Redis transactions to group requeuing and acknowledgement operations.
+
+### Task Tracking and Idempotency
+
+I used Redis Hashes to track individual task statuses, retry counts, worker identities and errors. Workers check whether a task has already reached a terminal state before executing it, preventing unnecessary repeated execution of finished tasks. I also used Redis WATCH to prevent duplicate submissions. The system currently provides at-least-once processing with basic duplicate suppression.
+
+### Testing and Containerization
+
+I wrote nine automated tests covering task serialization, handler execution, retries, acknowledgement and duplicate suppression. I also manually verified distributed execution, interrupted worker recovery and permanent task failures.
+
+I containerized the workers and integrated them with our existing Docker Compose configuration. Redis uses a persistent volume and append-only persistence, and the worker service can be scaled independently. I verified the integration by running two worker containers that successfully processed 12 tasks with no pending entries remaining.
