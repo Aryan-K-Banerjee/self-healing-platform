@@ -7,3 +7,5 @@ CONSUMER_GROUP = "platform:workers"
 DEAD_LETTER_STREAM = "platform:dead-letter"
 
 MAX_RETRIES = 3
+
+CLAIM_IDLE_MS = 10000

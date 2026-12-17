@@ -6,6 +6,7 @@ from task_queue.config import (
     REDIS_URL,
     TASK_STREAM,
     CONSUMER_GROUP,
+    CLAIM_IDLE_MS
 )
 from task_queue.models import Task
 from task_queue.handlers import execute_task
@@ -57,6 +58,8 @@ class TaskWorker:
         print(f"Worker started: {self.consumer_name}")
 
         while True:
+            self.recover_tasks()
+
             messages = self.client.xreadgroup(
                 groupname=CONSUMER_GROUP,
                 consumername=self.consumer_name,
@@ -68,6 +71,26 @@ class TaskWorker:
             for stream, entries in messages:
                 for entry_id, data in entries:
                     self.process_task(entry_id, data)
+
+    def recover_tasks(self):
+        cursor = "0-0"
+
+        while True:
+            cursor, entries, deleted_ids = self.client.xautoclaim(
+                name=TASK_STREAM,
+                groupname=CONSUMER_GROUP,
+                consumername=self.consumer_name,
+                min_idle_time=CLAIM_IDLE_MS,
+                start_id=cursor,
+                count=1,
+            )
+
+            for entry_id, data in entries:
+                print(f"Recovered pending task: {entry_id}")
+                self.process_task(entry_id, data)
+
+            if cursor == "0-0":
+                break
 
 
 if __name__ == "__main__":
