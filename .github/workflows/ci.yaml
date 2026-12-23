@@ -103,8 +103,24 @@ jobs:
           REGISTRY="ghcr.io/${GITHUB_REPOSITORY,,}"
 
           for IMAGE in demo-app reverse-proxy task-worker; do
-            docker tag "$IMAGE:ci" "$REGISTRY/$IMAGE:$GITHUB_SHA"
-            docker push "$REGISTRY/$IMAGE:$GITHUB_SHA"
+            TARGET="$REGISTRY/$IMAGE:$GITHUB_SHA"
+
+            docker tag "$IMAGE:ci" "$TARGET"
+
+            for ATTEMPT in 1 2 3; do
+              echo "Publishing $IMAGE (attempt $ATTEMPT/3)"
+
+              if docker push "$TARGET"; then
+                break
+              fi
+
+              if [ "$ATTEMPT" -eq 3 ]; then
+                echo "Failed to publish $IMAGE"
+                exit 1
+              fi
+
+              sleep 10
+            done
           done
 
       - name: Print logs on failure
