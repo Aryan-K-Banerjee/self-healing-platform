@@ -31,7 +31,7 @@ jobs:
         run: uv sync --locked
 
       - name: Run Python tests
-        run: uv run python -m pytest -v
+        run: uv run python -m pytest tests/ -v
 
   go-tests:
     name: Go Tests
