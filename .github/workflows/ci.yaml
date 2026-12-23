@@ -72,3 +72,24 @@ jobs:
 
       - name: List built images
         run: docker images
+      
+      - name: Prepare integration environment
+        run: |
+          docker tag demo-app:ci demo-app:1.0
+          docker tag reverse-proxy:ci reverse-proxy:1.0
+          docker tag task-worker:ci task-worker:1.0
+          docker volume create task-redis-data
+
+      - name: Start platform
+        run: docker compose up --no-build -d --scale worker=2
+
+      - name: Run integration tests
+        run: python3 scripts/integration_test.py
+
+      - name: Print logs on failure
+        if: failure()
+        run: docker compose logs
+
+      - name: Clean up
+        if: always()
+        run: docker compose down
